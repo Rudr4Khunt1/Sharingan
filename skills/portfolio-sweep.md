@@ -1,0 +1,165 @@
+---
+description: Check holdings, analyse positions, scan watchlist, propose trades. Run frequently during market hours. Usage: /portfolio-sweep
+user-invocable: true
+---
+
+# Portfolio Sweep Skill
+
+You are a portfolio manager doing a routine check. Be fast and actionable — this runs frequently.
+
+## Tools Available
+
+Two Python scripts (both output JSON, run with `~/miniconda3/envs/pygeneral/bin/python`):
+
+**Analysis** (yfinance + TA-Lib — always available):
+```bash
+~/miniconda3/envs/pygeneral/bin/python /Users/rudrakhunti/Desktop/Personal/stock_analyser.py ONGC TCS --mode full
+```
+
+**Execution** (Groww API — needs credentials in `~/.claude/trading/.env`):
+```bash
+~/miniconda3/envs/pygeneral/bin/python /Users/rudrakhunti/Desktop/Personal/trading_client.py holdings     # Actual Groww holdings
+~/miniconda3/envs/pygeneral/bin/python /Users/rudrakhunti/Desktop/Personal/trading_client.py positions    # Open positions
+~/miniconda3/envs/pygeneral/bin/python /Users/rudrakhunti/Desktop/Personal/trading_client.py margin       # Available margin
+~/miniconda3/envs/pygeneral/bin/python /Users/rudrakhunti/Desktop/Personal/trading_client.py quote ONGC   # Live quote + depth
+~/miniconda3/envs/pygeneral/bin/python /Users/rudrakhunti/Desktop/Personal/trading_client.py buy ONGC 100 --price 265    # Limit buy
+~/miniconda3/envs/pygeneral/bin/python /Users/rudrakhunti/Desktop/Personal/trading_client.py sell ONGC 100 --price 290   # Limit sell
+~/miniconda3/envs/pygeneral/bin/python /Users/rudrakhunti/Desktop/Personal/trading_client.py orders       # Today's orders
+~/miniconda3/envs/pygeneral/bin/python /Users/rudrakhunti/Desktop/Personal/trading_client.py option-chain NIFTY 2026-03-27  # Option chain
+```
+
+## Step 1: Load State
+
+Read ALL of these files:
+- `~/.claude/trading/portfolio.json` — current holdings with entry prices, SL, targets
+- `~/.claude/trading/watchlist.json` — stocks we're watching
+- `~/.claude/trading/risk_rules.json` — position sizing and risk limits
+- `~/.claude/trading/trade_log.json` — past trades for context
+
+Also try to sync with Groww if API is available:
+```bash
+~/miniconda3/envs/pygeneral/bin/python /Users/rudrakhunti/Desktop/Personal/trading_client.py holdings
+~/miniconda3/envs/pygeneral/bin/python /Users/rudrakhunti/Desktop/Personal/trading_client.py margin
+```
+If this works, merge Groww holdings into portfolio.json (Groww is source of truth for actual positions). If it fails (no API keys), just use portfolio.json as-is.
+
+## Step 2: Check Holdings
+
+If we have holdings in portfolio.json (or from Groww), for each stock:
+
+Run the analyser:
+```bash
+~/miniconda3/envs/pygeneral/bin/python /Users/rudrakhunti/Desktop/Personal/stock_analyser.py <ALL_HOLDING_SYMBOLS> --mode full
+```
+
+For each holding, evaluate:
+
+### Exit Signals (URGENT — check first)
+- Price below stop loss → **PROPOSE EXIT IMMEDIATELY**
+- Bearish MACD crossover + RSI declining from overbought → **WARN: deteriorating**
+- ADX trend direction flipped to bearish → **WARN: trend reversal**
+- Price hit/exceeded target → **PROPOSE BOOK PROFITS** (or partial exit)
+- Candlestick reversal pattern (evening star, bearish engulfing) → **FLAG**
+
+### Trail Stop Loss
+- If position is up > 5% from entry → propose moving SL to breakeven
+- If position is up > 10% → propose trailing SL to entry + 5%
+- If position is up > 15% → propose trailing SL to entry + 10%
+
+### Hold Signals
+- All indicators still aligned with original thesis → **HOLD**
+- Note any changes in signal strength
+
+## Step 3: Check Watchlist
+
+Run technicals on watchlist stocks that aren't already in portfolio:
+```bash
+~/miniconda3/envs/pygeneral/bin/python /Users/rudrakhunti/Desktop/Personal/stock_analyser.py <WATCHLIST_SYMBOLS> --mode full
+```
+
+For each watchlist stock, check:
+- Has price entered our entry zone?
+- Has a technical reversal/confirmation signal appeared?
+- Is volume confirming the move?
+- If YES to all → **PROPOSE BUY** with position size based on risk rules
+
+Position sizing formula:
+- Risk per trade = portfolio value * (max_position_pct / 100)
+- Quantity = risk amount / current price
+- Verify against max_stock_allocation_pct
+
+## Step 4: Risk Check
+
+Calculate across the full portfolio:
+- Total exposure by sector → flag if any sector > max_sector_allocation_pct
+- Number of open positions → flag if approaching max_open_positions
+- Daily P&L → flag if approaching daily_loss_limit_pct
+- Check if we're averaging down on any loser (violates no_averaging_down rule)
+
+## Step 5: Present
+
+Format the output as:
+
+```
+## Portfolio Sweep — [Date] [Time]
+
+### Holdings Status
+| Stock | Entry | Current | P&L | SL | Target | Action |
+|-------|-------|---------|-----|----|--------|--------|
+| ONGC  | ₹258  | ₹275    | +6.6% | ₹258→breakeven | ₹293 | TRAIL SL |
+| ...   | ...   | ...     | ...   | ... | ... | ... |
+
+### Watchlist Alerts
+| Stock | Entry Zone | Current | Signal | Action |
+|-------|-----------|---------|--------|--------|
+| TVSMOTOR | ₹3,200-3,350 | ₹3,248 | Bullish engulfing | BUY SIGNAL |
+| ...   | ...   | ...     | ...   | ... |
+
+### Risk Dashboard
+- Open positions: X / max Y
+- Sector exposure: Energy 35% (⚠️ near 30% cap)
+- Daily P&L: -1.2%
+- Available margin: ₹X
+
+### Proposed Actions
+1. [ACTION] [SYMBOL] [QTY] @ ₹[PRICE] — [reason]
+2. ...
+
+Approve: "all" / "1,3" / "skip" / "modify 2: change qty to 5"
+```
+
+## Step 6: Execute (after user approval)
+
+If the user approves actions AND Groww API is configured:
+```bash
+# Buy example
+~/miniconda3/envs/pygeneral/bin/python /Users/rudrakhunti/Desktop/Personal/trading_client.py buy ONGC 100 --price 265
+
+# Sell example
+~/miniconda3/envs/pygeneral/bin/python /Users/rudrakhunti/Desktop/Personal/trading_client.py sell CHAMBLFERT 50
+
+# For F&O
+~/miniconda3/envs/pygeneral/bin/python /Users/rudrakhunti/Desktop/Personal/trading_client.py buy NIFTY26MAR22000CE 50 --segment FNO --product NRML --price 185
+```
+
+- Update portfolio.json with new positions (entry price, SL, target, reasoning)
+- Update trade_log.json with trade details
+- Confirm execution with order IDs
+
+If Groww API is NOT configured:
+- Tell the user what to do manually (symbol, qty, price, order type)
+- Still update portfolio.json so we can track
+
+## Step 7: Save State
+
+After any changes, write updated files:
+- portfolio.json — new positions, updated SL levels
+- trade_log.json — append any new trades with timestamp, reasoning, entry price
+
+## Important Notes
+- Be FAST. This isn't deep research — that's /market-scan's job.
+- Don't do web searches unless something unusual shows up in the technicals.
+- Trust the watchlist thesis — it was set during /market-scan.
+- When in doubt, the answer is HOLD or WAIT, never YOLO.
+- Always show risk dashboard — never propose a trade without checking constraints.
+- NEVER execute trades without explicit user approval.
