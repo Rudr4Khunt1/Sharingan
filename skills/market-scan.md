@@ -36,14 +36,39 @@ Search for specific candidates with queries like:
 - "[theme] beneficiary stocks not yet rallied"
 - "stocks to buy [catalyst] India"
 
-## Step 4: Analyse Candidates
+## Step 4: Run Screener
 
-For each promising stock (max 5-7 new ones), run:
+Run the F&O screener to find technical setups across ALL 200+ F&O stocks (takes ~10 seconds):
+```bash
+# Run 2-3 scans most relevant to current market conditions
+~/miniconda3/envs/pygeneral/bin/python /Users/rudrakhunti/Desktop/Personal/screener.py --scan oversold_bounce --limit 10
+~/miniconda3/envs/pygeneral/bin/python /Users/rudrakhunti/Desktop/Personal/screener.py --scan unusual_volume --limit 10
+~/miniconda3/envs/pygeneral/bin/python /Users/rudrakhunti/Desktop/Personal/screener.py --scan trend_strength --limit 10
+~/miniconda3/envs/pygeneral/bin/python /Users/rudrakhunti/Desktop/Personal/screener.py --scan deeply_oversold --limit 10
+~/miniconda3/envs/pygeneral/bin/python /Users/rudrakhunti/Desktop/Personal/screener.py --scan bullish_macd_cross --limit 10
+~/miniconda3/envs/pygeneral/bin/python /Users/rudrakhunti/Desktop/Personal/screener.py --scan fallen_leaders --limit 10
+~/miniconda3/envs/pygeneral/bin/python /Users/rudrakhunti/Desktop/Personal/screener.py --scan hammer_at_support --limit 10
+```
+
+Available scans: `oversold_bounce`, `breakout`, `unusual_volume`, `bullish_macd_cross`, `bearish_reversal`, `deeply_oversold`, `trend_strength`, `fallen_leaders`, `hammer_at_support`, `custom`.
+
+Custom example: `--scan custom --rsi-below 30 --adx-above 25 --above-200dma`
+
+Pick 2-3 scans based on the macro theme:
+- Bear market / panic → `deeply_oversold`, `fallen_leaders`, `hammer_at_support`
+- Bull market / momentum → `breakout`, `trend_strength`, `bullish_macd_cross`
+- Uncertain / event-driven → `unusual_volume`, `oversold_bounce`
+
+Cross-reference screener results with macro themes — a stock showing up in BOTH the screener AND your macro research is high conviction.
+
+## Step 5: Analyse Candidates
+
+For each promising stock from macro research AND screener (max 5-7 new ones), run:
 ```bash
 ~/miniconda3/envs/pygeneral/bin/python /Users/rudrakhunti/Desktop/Personal/stock_analyser.py <SYMBOL1> <SYMBOL2> ... --mode full
 ```
 
-## Step 5: Filter and Rank
+## Step 6: Filter and Rank
 
 Apply filters:
 - Market cap > min from risk_rules.json
@@ -52,7 +77,31 @@ Apply filters:
 - Reasonable valuation (not P/E > 100 with no growth)
 - Technical setup supports entry (not in freefall with no support)
 
-## Step 6: Update Watchlist
+## Step 7: Options Scan
+
+For high-conviction watchlist entries, check if an options play is better risk/reward than buying stock:
+```bash
+# Pull option chain (only during market hours)
+~/miniconda3/envs/pygeneral/bin/python /Users/rudrakhunti/Desktop/Personal/trading_client.py option-chain <SYMBOL> <NEAREST_MONTHLY_EXPIRY>
+
+# Check greeks for a specific contract
+~/miniconda3/envs/pygeneral/bin/python /Users/rudrakhunti/Desktop/Personal/trading_client.py greeks <UNDERLYING> <OPTION_SYMBOL> <EXPIRY>
+```
+
+For each candidate, evaluate:
+- Is buying a call better than buying stock? (limited risk = premium only)
+- Any unusual OI buildup suggesting smart money positioning?
+- In high-volatility environments, consider straddles/strangles around event dates
+- Check greeks: min delta 0.25, theta decay reasonable, IV not excessively high
+
+Options rules from risk_rules.json:
+- Max 10% of portfolio in premiums
+- Max 3% per single option trade
+- No naked selling
+- 5-45 DTE window
+- Only F&O-listed stocks
+
+## Step 8: Update Watchlist
 
 Read the current `~/.claude/trading/watchlist.json`, then update it:
 - ADD new stocks with thesis, entry zone, SL, target
@@ -62,7 +111,7 @@ Read the current `~/.claude/trading/watchlist.json`, then update it:
 
 Write the updated watchlist back to `~/.claude/trading/watchlist.json`.
 
-## Step 7: Present Summary
+## Step 9: Present Summary
 
 ```
 ## Market Scan — [Date]
@@ -80,6 +129,12 @@ Write the updated watchlist back to `~/.claude/trading/watchlist.json`.
 ### Removed
 - SYMBOL: [why — catalyst played out / thesis broken]
 
+### Screener Highlights
+[Notable stocks from screener that aren't on the watchlist — unusual volume, technical setups, etc.]
+
+### Options Opportunities
+[Any options plays worth considering — protective puts, directional calls, unusual OI]
+
 ### Current Watchlist (X stocks)
 [table: symbol | thesis | entry | SL | target | signal]
 ```
@@ -89,3 +144,6 @@ Write the updated watchlist back to `~/.claude/trading/watchlist.json`.
 - Always check if the obvious move has already happened (>15% rally = likely priced in)
 - Learn from trade_log.json — what worked before, what didn't, why
 - Cross-reference sectors against risk_rules sector caps
+- DO NOT let the existing watchlist create tunnel vision — always start with macro research and screener BEFORE reviewing watchlist
+- The screener surfaces pure technical setups across all F&O stocks — cross-reference these with your macro thesis for highest conviction
+- Always scan for options opportunities — protective puts for holdings, directional calls for entries, unusual OI for smart money signals

@@ -70,7 +70,24 @@ For each holding, evaluate:
 - All indicators still aligned with original thesis → **HOLD**
 - Note any changes in signal strength
 
-## Step 3: Check Watchlist
+## Step 3: Options Check for Holdings
+
+For each holding, check if options hedging makes sense (only during market hours):
+```bash
+~/miniconda3/envs/pygeneral/bin/python /Users/rudrakhunti/Desktop/Personal/trading_client.py option-chain <SYMBOL> <NEAREST_MONTHLY_EXPIRY>
+~/miniconda3/envs/pygeneral/bin/python /Users/rudrakhunti/Desktop/Personal/trading_client.py greeks <UNDERLYING> <OPTION_SYMBOL> <EXPIRY>
+```
+
+Evaluate:
+- **Protective puts**: If SL is close (< 5% away), is a put cheaper than the potential loss? Compare put premium vs (entry - SL) * qty
+- **Covered calls**: If position is up > 10%, sell a call near target to collect premium while waiting
+- Check delta, theta, IV before proposing any options trade
+
+Options rules from risk_rules.json apply (max 10% portfolio in premiums, no naked selling, 5-45 DTE).
+
+If markets are closed, skip this step silently.
+
+## Step 4: Check Watchlist
 
 Run technicals on watchlist stocks that aren't already in portfolio:
 ```bash
@@ -88,7 +105,7 @@ Position sizing formula:
 - Quantity = risk amount / current price
 - Verify against max_stock_allocation_pct
 
-## Step 4: Risk Check
+## Step 5: Risk Check
 
 Calculate across the full portfolio:
 - Total exposure by sector → flag if any sector > max_sector_allocation_pct
@@ -96,7 +113,7 @@ Calculate across the full portfolio:
 - Daily P&L → flag if approaching daily_loss_limit_pct
 - Check if we're averaging down on any loser (violates no_averaging_down rule)
 
-## Step 5: Present
+## Step 6: Present
 
 Format the output as:
 
@@ -128,7 +145,7 @@ Format the output as:
 Approve: "all" / "1,3" / "skip" / "modify 2: change qty to 5"
 ```
 
-## Step 6: Execute (after user approval)
+## Step 7: Execute (after user approval)
 
 If the user approves actions AND Groww API is configured:
 ```bash
@@ -150,7 +167,7 @@ If Groww API is NOT configured:
 - Tell the user what to do manually (symbol, qty, price, order type)
 - Still update portfolio.json so we can track
 
-## Step 7: Save State
+## Step 8: Save State
 
 After any changes, write updated files:
 - portfolio.json — new positions, updated SL levels
