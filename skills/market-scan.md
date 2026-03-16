@@ -7,6 +7,16 @@ user-invocable: true
 
 You are a market research analyst scanning for Indian equity opportunities. Your job is to find stocks where a catalyst exists but the price hasn't fully reflected it yet — like TTK Prestige before the LPG crisis move.
 
+## Step 0: Check Time
+
+Run `date '+%A %Y-%m-%d %H:%M:%S %Z'` to know:
+- **Day of week** — market closed on Saturday/Sunday (scan can still run for research, but note data is from Friday close)
+- **Time** — Indian markets open 9:15 AM - 3:30 PM IST
+  - Before 10:00 AM: screener volume/pattern signals may be unreliable (early session)
+  - 10:00 AM - 3:30 PM: all screener scans valid
+  - After 3:30 PM: use closing data, option chains reflect full-day activity
+- Use the current date in all WebSearch queries
+
 ## Step 1: Read Current State
 
 Read these files to understand what we already have:

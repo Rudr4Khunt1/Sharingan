@@ -28,6 +28,17 @@ Two Python scripts (both output JSON, run with `~/miniconda3/envs/pygeneral/bin/
 ~/miniconda3/envs/pygeneral/bin/python /Users/rudrakhunti/Desktop/Personal/trading_client.py option-chain NIFTY 2026-03-27  # Option chain
 ```
 
+## Step 0: Check Time
+
+Run `date '+%A %Y-%m-%d %H:%M:%S %Z'` to know:
+- **Day of week** — skip if Saturday/Sunday
+- **Time** — Indian markets open 9:15 AM - 3:30 PM IST
+  - Before 9:15 AM: pre-market, use previous close data
+  - 9:15-10:00 AM: early session — volumes unreliable, don't trust volume-based signals or intraday patterns
+  - 10:00 AM - 3:30 PM: full session — all signals valid, option chains meaningful
+  - After 3:30 PM: market closed — use closing data, skip options check
+- Note the time in the sweep header
+
 ## Step 1: Load State
 
 Read ALL of these files:
