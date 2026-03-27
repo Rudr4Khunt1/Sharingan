@@ -9,23 +9,29 @@ You are a portfolio manager doing a routine check. Be fast and actionable — th
 
 ## Tools Available
 
-Two Python scripts (both output JSON, run with `~/miniconda3/envs/pygeneral/bin/python`):
+Python scripts (all output JSON, run with `~/miniconda3/envs/pygeneral/bin/python`):
 
 **Analysis** (yfinance + TA-Lib — always available):
 ```bash
-~/miniconda3/envs/pygeneral/bin/python /Users/rudrakhunti/Desktop/Personal/stock_analyser.py ONGC TCS --mode full
+~/miniconda3/envs/pygeneral/bin/python /Users/rudrakhunti/Desktop/Personal/Sharingan/stock_analyser.py ONGC TCS --mode full
+```
+
+**News** (yfinance — always available):
+```bash
+~/miniconda3/envs/pygeneral/bin/python /Users/rudrakhunti/Desktop/Personal/Sharingan/news_tool.py ONGC TCS --days 3 --summary   # Per-stock news
+~/miniconda3/envs/pygeneral/bin/python /Users/rudrakhunti/Desktop/Personal/Sharingan/news_tool.py --market --summary              # Market-wide news
 ```
 
 **Execution** (Groww API — needs credentials in `~/.claude/trading/.env`):
 ```bash
-~/miniconda3/envs/pygeneral/bin/python /Users/rudrakhunti/Desktop/Personal/trading_client.py holdings     # Actual Groww holdings
-~/miniconda3/envs/pygeneral/bin/python /Users/rudrakhunti/Desktop/Personal/trading_client.py positions    # Open positions
-~/miniconda3/envs/pygeneral/bin/python /Users/rudrakhunti/Desktop/Personal/trading_client.py margin       # Available margin
-~/miniconda3/envs/pygeneral/bin/python /Users/rudrakhunti/Desktop/Personal/trading_client.py quote ONGC   # Live quote + depth
-~/miniconda3/envs/pygeneral/bin/python /Users/rudrakhunti/Desktop/Personal/trading_client.py buy ONGC 100 --price 265    # Limit buy
-~/miniconda3/envs/pygeneral/bin/python /Users/rudrakhunti/Desktop/Personal/trading_client.py sell ONGC 100 --price 290   # Limit sell
-~/miniconda3/envs/pygeneral/bin/python /Users/rudrakhunti/Desktop/Personal/trading_client.py orders       # Today's orders
-~/miniconda3/envs/pygeneral/bin/python /Users/rudrakhunti/Desktop/Personal/trading_client.py option-chain NIFTY 2026-03-27  # Option chain
+~/miniconda3/envs/pygeneral/bin/python /Users/rudrakhunti/Desktop/Personal/Sharingan/trading_client.py holdings     # Actual Groww holdings
+~/miniconda3/envs/pygeneral/bin/python /Users/rudrakhunti/Desktop/Personal/Sharingan/trading_client.py positions    # Open positions
+~/miniconda3/envs/pygeneral/bin/python /Users/rudrakhunti/Desktop/Personal/Sharingan/trading_client.py margin       # Available margin
+~/miniconda3/envs/pygeneral/bin/python /Users/rudrakhunti/Desktop/Personal/Sharingan/trading_client.py quote ONGC   # Live quote (LTP, OHLC, depth, 52w high/low)
+~/miniconda3/envs/pygeneral/bin/python /Users/rudrakhunti/Desktop/Personal/Sharingan/trading_client.py buy ONGC 100 --price 265    # Limit buy
+~/miniconda3/envs/pygeneral/bin/python /Users/rudrakhunti/Desktop/Personal/Sharingan/trading_client.py sell ONGC 100 --price 290   # Limit sell
+~/miniconda3/envs/pygeneral/bin/python /Users/rudrakhunti/Desktop/Personal/Sharingan/trading_client.py orders       # Today's orders
+~/miniconda3/envs/pygeneral/bin/python /Users/rudrakhunti/Desktop/Personal/Sharingan/trading_client.py option-chain NIFTY 2026-03-27  # Option chain
 ```
 
 ## Step 0: Check Time
@@ -46,11 +52,12 @@ Read ALL of these files:
 - `~/.claude/trading/watchlist.json` — stocks we're watching
 - `~/.claude/trading/risk_rules.json` — position sizing and risk limits
 - `~/.claude/trading/trade_log.json` — past trades for context
+- `~/.claude/trading/lessons.json` — **CRITICAL**: learned rules from past trades. Check before proposing any buy/sell.
 
 Also try to sync with Groww if API is available:
 ```bash
-~/miniconda3/envs/pygeneral/bin/python /Users/rudrakhunti/Desktop/Personal/trading_client.py holdings
-~/miniconda3/envs/pygeneral/bin/python /Users/rudrakhunti/Desktop/Personal/trading_client.py margin
+~/miniconda3/envs/pygeneral/bin/python /Users/rudrakhunti/Desktop/Personal/Sharingan/trading_client.py holdings
+~/miniconda3/envs/pygeneral/bin/python /Users/rudrakhunti/Desktop/Personal/Sharingan/trading_client.py margin
 ```
 If this works, merge Groww holdings into portfolio.json (Groww is source of truth for actual positions). If it fails (no API keys), just use portfolio.json as-is.
 
@@ -60,7 +67,7 @@ If we have holdings in portfolio.json (or from Groww), for each stock:
 
 Run the analyser:
 ```bash
-~/miniconda3/envs/pygeneral/bin/python /Users/rudrakhunti/Desktop/Personal/stock_analyser.py <ALL_HOLDING_SYMBOLS> --mode full
+~/miniconda3/envs/pygeneral/bin/python /Users/rudrakhunti/Desktop/Personal/Sharingan/stock_analyser.py <ALL_HOLDING_SYMBOLS> --mode full
 ```
 
 For each holding, evaluate:
@@ -85,8 +92,8 @@ For each holding, evaluate:
 
 For each holding, check if options hedging makes sense (only during market hours):
 ```bash
-~/miniconda3/envs/pygeneral/bin/python /Users/rudrakhunti/Desktop/Personal/trading_client.py option-chain <SYMBOL> <NEAREST_MONTHLY_EXPIRY>
-~/miniconda3/envs/pygeneral/bin/python /Users/rudrakhunti/Desktop/Personal/trading_client.py greeks <UNDERLYING> <OPTION_SYMBOL> <EXPIRY>
+~/miniconda3/envs/pygeneral/bin/python /Users/rudrakhunti/Desktop/Personal/Sharingan/trading_client.py option-chain <SYMBOL> <NEAREST_MONTHLY_EXPIRY>
+~/miniconda3/envs/pygeneral/bin/python /Users/rudrakhunti/Desktop/Personal/Sharingan/trading_client.py greeks <UNDERLYING> <OPTION_SYMBOL> <EXPIRY>
 ```
 
 Evaluate:
@@ -98,18 +105,28 @@ Options rules from risk_rules.json apply (max 10% portfolio in premiums, no nake
 
 If markets are closed, skip this step silently.
 
+## Step 3.5: Quick News Check
+
+Pull recent news for held stocks to catch company-specific events (earnings, order wins, filings):
+```bash
+~/miniconda3/envs/pygeneral/bin/python /Users/rudrakhunti/Desktop/Personal/Sharingan/news_tool.py <HOLDING_SYMBOLS> --days 1 --summary
+```
+Flag any breaking news that might change the thesis. Skip if nothing relevant.
+
 ## Step 4: Check Watchlist
 
 Run technicals on watchlist stocks that aren't already in portfolio:
 ```bash
-~/miniconda3/envs/pygeneral/bin/python /Users/rudrakhunti/Desktop/Personal/stock_analyser.py <WATCHLIST_SYMBOLS> --mode full
+~/miniconda3/envs/pygeneral/bin/python /Users/rudrakhunti/Desktop/Personal/Sharingan/stock_analyser.py <WATCHLIST_SYMBOLS> --mode full
 ```
 
 For each watchlist stock, check:
 - Has price entered our entry zone?
 - Has a technical reversal/confirmation signal appeared?
 - Is volume confirming the move?
-- If YES to all → **PROPOSE BUY** with position size based on risk rules
+- **Do any lessons from `lessons.json` apply?** (e.g., "wait for Day 2 confirmation", "don't enter before binary events")
+- If YES to entry criteria AND no blocking lessons → **PROPOSE BUY** with position size based on risk rules
+- If a lesson blocks the entry, note which lesson and why in the output
 
 Position sizing formula:
 - Risk per trade = portfolio value * (max_position_pct / 100)
@@ -161,13 +178,13 @@ Approve: "all" / "1,3" / "skip" / "modify 2: change qty to 5"
 If the user approves actions AND Groww API is configured:
 ```bash
 # Buy example
-~/miniconda3/envs/pygeneral/bin/python /Users/rudrakhunti/Desktop/Personal/trading_client.py buy ONGC 100 --price 265
+~/miniconda3/envs/pygeneral/bin/python /Users/rudrakhunti/Desktop/Personal/Sharingan/trading_client.py buy ONGC 100 --price 265
 
 # Sell example
-~/miniconda3/envs/pygeneral/bin/python /Users/rudrakhunti/Desktop/Personal/trading_client.py sell CHAMBLFERT 50
+~/miniconda3/envs/pygeneral/bin/python /Users/rudrakhunti/Desktop/Personal/Sharingan/trading_client.py sell CHAMBLFERT 50
 
 # For F&O
-~/miniconda3/envs/pygeneral/bin/python /Users/rudrakhunti/Desktop/Personal/trading_client.py buy NIFTY26MAR22000CE 50 --segment FNO --product NRML --price 185
+~/miniconda3/envs/pygeneral/bin/python /Users/rudrakhunti/Desktop/Personal/Sharingan/trading_client.py buy NIFTY26MAR22000CE 50 --segment FNO --product NRML --price 185
 ```
 
 - Update portfolio.json with new positions (entry price, SL, target, reasoning)
@@ -183,6 +200,22 @@ If Groww API is NOT configured:
 After any changes, write updated files:
 - portfolio.json — new positions, updated SL levels
 - trade_log.json — append any new trades with timestamp, reasoning, entry price
+- lessons.json — if a lesson was applied to a decision, update its `times_applied` array with the outcome. If a new pattern emerged (win or loss), add it.
+
+When closing a trade (sell), always add a `post_mortem` object to the trade_log sell entry:
+```json
+{
+  "post_mortem": {
+    "reviewed_on": "YYYY-MM-DD",
+    "price_at_review": 0,
+    "pnl_if_held": 0,
+    "verdict": "CORRECT_EXIT | DEFENSIBLE_EXIT | PREMATURE_EXIT | LATE_EXIT",
+    "analysis": "What happened after we exited",
+    "lessons_generated": [],
+    "lessons_applied": []
+  }
+}
+```
 
 ## Important Notes
 - Be FAST. This isn't deep research — that's /market-scan's job.
@@ -191,3 +224,4 @@ After any changes, write updated files:
 - When in doubt, the answer is HOLD or WAIT, never YOLO.
 - Always show risk dashboard — never propose a trade without checking constraints.
 - NEVER execute trades without explicit user approval.
+- **LESSONS CHECK**: Before proposing any BUY, review `lessons.json` for blocking rules. Cite the lesson if it influences the decision (e.g., "Lesson #1 blocks entry — no Day 2 confirmation yet").

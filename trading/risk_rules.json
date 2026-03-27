@@ -1,0 +1,29 @@
+{
+  "max_position_pct": 5,
+  "max_stock_allocation_pct": 10,
+  "max_open_positions": 10,
+  "default_stop_loss_pct": 7,
+  "trail_sl_to_breakeven_after_pct": 5,
+  "daily_loss_limit_pct": 3,
+  "no_averaging_down": true,
+  "max_sector_allocation_pct": 30,
+  "min_market_cap_cr": 500,
+  "avoid_sectors": [],
+  "options": {
+    "max_premium_pct_of_portfolio": 10,
+    "max_single_option_pct": 3,
+    "no_naked_selling": true,
+    "only_fno_stocks": true,
+    "max_dte_days": 45,
+    "min_dte_days": 5,
+    "preferred_strategies": ["protective_put", "covered_call", "long_call", "long_put", "straddle", "strangle"],
+    "greeks_filters": {
+      "min_delta_long": 0.25,
+      "max_theta_decay_per_day_pct": 5,
+      "min_iv_percentile_for_selling": 60,
+      "max_iv_percentile_for_buying": 80
+    },
+    "scan_for": ["unusual_oi_buildup", "high_pcr_change", "iv_crush_candidates", "protective_puts_for_holdings"]
+  },
+  "notes": "Conservative defaults. Options added 2026-03-14 — no naked selling, max 10% of portfolio in premiums."
+}

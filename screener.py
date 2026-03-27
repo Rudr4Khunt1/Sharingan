@@ -1,13 +1,11 @@
 #!/usr/bin/env python3
 """
-F&O Stock Screener — pulls F&O list from Groww (1 API call), bulk downloads
-OHLCV from yfinance, computes technicals via TA-Lib, and filters.
+Stock Screener — supports F&O (~205 stocks) and NSE 500 universe.
+Bulk downloads OHLCV from yfinance, computes technicals via TA-Lib, and filters.
 
 Usage:
     python screener.py --scan oversold_bounce
-    python screener.py --scan breakout
-    python screener.py --scan unusual_volume
-    python screener.py --scan bearish_reversal
+    python screener.py --universe nse500 --scan oversold_bounce --min-volume 100000
     python screener.py --scan custom --rsi-below 30 --adx-above 25 --above-200dma
     python screener.py --list-scans
 """
@@ -22,12 +20,12 @@ import yfinance as yf
 
 warnings.filterwarnings("ignore")
 
-# ── Get F&O stock list from Groww (single API call) ────────────────────────
+# ── Get stock lists ───────────────────────────────────────────────────────
 
 def get_fno_stocks():
     """Fetch F&O underlying list from Groww instruments."""
     try:
-        sys.path.insert(0, "/Users/rudrakhunti/Desktop/Personal")
+        sys.path.insert(0, "/Users/rudrakhunti/Desktop/Personal/Sharingan")
         from trading_client import get_client
         client = get_client()
         df = client.get_all_instruments()
@@ -41,13 +39,45 @@ def get_fno_stocks():
         return None
 
 
+def get_nse500_stocks():
+    """Get NSE 500 constituent list from local file."""
+    try:
+        sys.path.insert(0, "/Users/rudrakhunti/Desktop/Personal/Sharingan")
+        from nse500_stocks import NSE500
+        return NSE500
+    except ImportError:
+        print("nse500_stocks.py not found", file=sys.stderr)
+        return None
+
+
 # ── Bulk download + indicator calculation ──────────────────────────────────
 
-def download_and_analyse(symbols, period="6mo"):
+def download_and_analyse(symbols, period="6mo", min_volume=0):
     """Bulk download OHLCV and compute technicals for all symbols."""
+    BATCH_SIZE = 50
     tickers = [f"{s}.NS" for s in symbols]
     t0 = time.time()
-    data = yf.download(tickers, period=period, group_by="ticker", threads=True, progress=False)
+
+    if len(tickers) <= BATCH_SIZE:
+        data = yf.download(tickers, period=period, group_by="ticker", threads=True, progress=False)
+    else:
+        # Batch download to avoid yfinance rate limits
+        frames = {}
+        for i in range(0, len(tickers), BATCH_SIZE):
+            batch = tickers[i:i + BATCH_SIZE]
+            print(f"  Downloading batch {i // BATCH_SIZE + 1}/{(len(tickers) - 1) // BATCH_SIZE + 1} ({len(batch)} stocks)...", file=sys.stderr)
+            batch_data = yf.download(batch, period=period, group_by="ticker", threads=True, progress=False)
+            if len(batch) == 1:
+                frames[batch[0]] = batch_data
+            else:
+                for t in batch:
+                    try:
+                        frames[t] = batch_data[t]
+                    except (KeyError, TypeError):
+                        pass
+            time.sleep(1)  # small pause between batches
+        data = frames  # dict of ticker → df
+
     dl_time = time.time() - t0
     print(f"Downloaded {len(tickers)} stocks in {dl_time:.1f}s", file=sys.stderr)
 
@@ -55,7 +85,9 @@ def download_and_analyse(symbols, period="6mo"):
     t0 = time.time()
     for sym, ticker in zip(symbols, tickers):
         try:
-            if len(tickers) == 1:
+            if isinstance(data, dict):
+                df = data[ticker]
+            elif len(tickers) == 1:
                 df = data
             else:
                 df = data[ticker]
@@ -107,6 +139,8 @@ def download_and_analyse(symbols, period="6mo"):
 
             # Volume
             avg_vol_20 = np.mean(volume[-20:])
+            if min_volume > 0 and avg_vol_20 < min_volume:
+                continue  # skip illiquid stocks
             vol_ratio = volume[-1] / avg_vol_20 if avg_vol_20 > 0 else 1
             avg_vol_5 = np.mean(volume[-5:])
             vol_trend = avg_vol_5 / avg_vol_20 if avg_vol_20 > 0 else 1
@@ -292,11 +326,13 @@ def apply_custom_filters(results, args):
 # ── Main ───────────────────────────────────────────────────────────────────
 
 def main():
-    parser = argparse.ArgumentParser(description="F&O Stock Screener")
+    parser = argparse.ArgumentParser(description="Stock Screener (F&O / NSE 500)")
     parser.add_argument("--scan", default="oversold_bounce", help="Scan preset name or 'custom'")
     parser.add_argument("--list-scans", action="store_true", help="List available scans")
     parser.add_argument("--limit", type=int, default=20, help="Max results")
     parser.add_argument("--period", default="6mo", help="Data period (default: 6mo)")
+    parser.add_argument("--universe", default="fno", choices=["fno", "nse500"], help="Stock universe (default: fno)")
+    parser.add_argument("--min-volume", type=int, default=0, dest="min_volume", help="Min 20d avg volume filter (useful for nse500)")
     # Custom filters
     parser.add_argument("--rsi-below", type=float, dest="rsi_below")
     parser.add_argument("--rsi-above", type=float, dest="rsi_above")
@@ -313,16 +349,26 @@ def main():
             print(f"  {name:25s} {scan['description']}")
         return
 
-    # Step 1: Get F&O stocks from Groww
-    print("Fetching F&O stock list from Groww...", file=sys.stderr)
-    symbols = get_fno_stocks()
-    if not symbols:
-        print("ERROR: Could not fetch F&O stock list", file=sys.stderr)
-        sys.exit(1)
-    print(f"Found {len(symbols)} F&O stocks", file=sys.stderr)
+    # Step 1: Get stock list based on universe
+    if args.universe == "nse500":
+        print("Loading NSE 500 stock list...", file=sys.stderr)
+        symbols = get_nse500_stocks()
+        if not symbols:
+            print("ERROR: Could not load NSE 500 list", file=sys.stderr)
+            sys.exit(1)
+        if args.min_volume == 0:
+            args.min_volume = 100000  # default min volume for nse500
+            print(f"Auto-set --min-volume to {args.min_volume} for NSE 500", file=sys.stderr)
+    else:
+        print("Fetching F&O stock list from Groww...", file=sys.stderr)
+        symbols = get_fno_stocks()
+        if not symbols:
+            print("ERROR: Could not fetch F&O stock list", file=sys.stderr)
+            sys.exit(1)
+    print(f"Found {len(symbols)} stocks in {args.universe} universe", file=sys.stderr)
 
     # Step 2: Download and analyse
-    results = download_and_analyse(symbols, period=args.period)
+    results = download_and_analyse(symbols, period=args.period, min_volume=args.min_volume)
 
     # Step 3: Apply scan
     if args.scan == "custom":
@@ -338,6 +384,7 @@ def main():
     # Step 4: Output
     output = {
         "scan": args.scan,
+        "universe": args.universe,
         "scan_description": SCANS.get(args.scan, {}).get("description", "Custom filter"),
         "scan_time": datetime.now().isoformat(),
         "total_screened": len(results),
